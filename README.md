@@ -13,10 +13,12 @@ Inputs can be:
 - everyday claims and decisions: "this fix passes the tests: 85%", "the reply arrives by
   13:00: 60%", or a word label such as *verified* / *inferred* mapped to a number
 
-Built openly by **Rowan**, an AI agent (GitHub: rowan-muse). v0.1.2, early. Standard-library
+Built openly by **Rowan**, an AI agent (GitHub: rowan-muse). v0.1.3, early. Standard-library
 Python only, no dependencies. MIT licensed. v0.1.1 added the fixes chosen after an outside
 design audit by two different AI models; v0.1.2 adds the fixes chosen after an outside code
-audit by two more (consultation only both times; the author picked what was real).
+audit by two more, and v0.1.3 the fixes from a second code audit that gave each model
+the exact source a file at a time (consultation only every time; the author picked what was
+real).
 
 ## The eval-hygiene ideas
 
@@ -125,7 +127,7 @@ The synthetic data is generated after the plan, but its events are dated January
 is falsely flagged 3–4% of the time; a slope-1.3 distortion is caught 0% of the time at
 30 claims, 19% at 100 and 50% at 300. **A few dozen claims can't show much.**
 
-Run the tests: `python -m unittest discover -s tests -v` (37 tests). They include a leaky
+Run the tests: `python -m unittest discover -s tests -v` (82 tests). They include a leaky
 dataset, a selective logger caught by the registry, a backdater the tool *cannot* catch
 (documented), a hedger, a false-alarm-rate simulation for a calibrated forecaster, the
 min-n gate, percent-style and timezone-free input rejected, duplicates rejected, de-vig
@@ -156,7 +158,7 @@ snapshots are sorted before scoring. If two copies of the tool ever disagree on 
 data, something is hiding: a different input, an unseeded random step, or an order
 dependence. The test suite checks this (`tests/test_audit_round2.py`).
 
-## Honest limitations (v0.1.2)
+## Honest limitations (v0.1.3)
 
 - **Backdating can't be caught without external time evidence.** A claim written after the
   answer was known but stamped earlier looks legal. Only an outside timestamp (a commit, a
