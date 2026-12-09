@@ -80,8 +80,15 @@ def parse_time(s, line=None):
     return t.astimezone(timezone.utc)   # one zone everywhere: mixed offsets compare and print alike
 
 
+def _float(raw, line, what):
+    try:
+        return float(raw)
+    except (TypeError, ValueError):
+        raise ValueError(f"line {line}: {what} must be a number, got {raw!r}") from None
+
+
 def parse_prob(raw, line, what="forecast_prob"):
-    p = float(raw)
+    p = _float(raw, line, what)
     if p != p:
         raise ValueError(f"line {line}: {what} is NaN")
     if 1.0 < p <= 100.0:
@@ -124,7 +131,8 @@ def load_csv_full(path, label_map=None):
         missing = [c for c in req if c not in names]
         if missing:
             raise ValueError(f"missing required columns: {', '.join(missing)}")
-        for i, rec in enumerate(reader, start=2):
+        for rec in reader:
+            i = reader.line_num          # physical line, right even after quoted newlines
             rec = _canon(rec)
             out = (rec.get("outcome") or "").strip().lower()
             if out == "":
@@ -149,7 +157,7 @@ def load_csv_full(path, label_map=None):
             rp = (rec.get("raw_prob") or "").strip()
             vol = (rec.get("volume") or "").strip()
             if vol:
-                v = float(vol)
+                v = _float(vol, i, "volume")
                 if not math.isfinite(v) or v < 0:
                     raise ValueError(f"line {i}: volume must be a finite number >= 0, got {vol!r}")
             row = Row(
@@ -159,7 +167,7 @@ def load_csv_full(path, label_map=None):
                 forecast_time=parse_time(rec.get("forecast_time"), i),
                 event_start=parse_time(rec.get("event_start"), i),
                 outcome=y,
-                volume=float(vol) if vol else None,
+                volume=v if vol else None,
                 contract_id=(rec.get("contract_id") or "").strip(),
                 line=i,
                 time_evidence=(rec.get("time_evidence") or "").strip(),
@@ -173,7 +181,9 @@ def load_csv_full(path, label_map=None):
             key = (row.event_id, row.source, row.contract_id, row.forecast_time)
             if key in seen:
                 raise ValueError(f"line {i}: duplicate of line {seen[key]} (same claim id, "
-                                 "source, contract and stated time); each claim is logged once")
+                                 "source, contract and stated time). Several snapshots of one "
+                                 "claim at different times are fine; the plan's snapshot rule "
+                                 "picks one")
             seen[key] = i
             if status == "resolved":
                 rows.append(row)
@@ -188,6 +198,12 @@ def load_csv_full(path, label_map=None):
             raise ValueError(f"line {r.line}: outcome {r.outcome} conflicts with line "
                              f"{outc[k][1]} for the same event/contract")
         outc.setdefault(k, (r.outcome, r.line))
+    # one source voiding a claim another scores is allowed (books differ on void rules),
+    # but it is counted so the reader can see it
+    voided = {(r.event_id, r.contract_id) for r in aside if r.status == "void"}
+    clash = len(voided & set(outc))
+    if clash:
+        warnings["void_and_resolved_same_claim"] = clash
     return rows, aside, warnings
 
 
@@ -203,11 +219,14 @@ def load_registry(path):
     """Append-only claim registry: one line per claim, written when the claim was made.
 
     Columns: claim_id (or event_id), optional who/source, optional issued_at, optional
-    evidence (commit SHA / URL). Duplicate ids are rejected.
+    evidence (commit SHA / URL). A claim id may appear once per source (once in all, when no
+    line names a source); repeats are rejected.
     """
     out, seen, keyed = [], set(), set()
     with open(path, newline="", encoding="utf-8") as fh:
-        for i, rec in enumerate(csv.DictReader(fh), start=2):
+        reader = csv.DictReader(fh)
+        for rec in reader:
+            i = reader.line_num
             rec = _canon(rec)
             cid = (rec.get("event_id") or "").strip()
             if not cid:
