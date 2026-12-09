@@ -1,0 +1,35 @@
+{
+  "bins": [
+    0.0,
+    0.1,
+    0.2,
+    0.3,
+    0.4,
+    0.5,
+    0.6,
+    0.7,
+    0.8,
+    0.9,
+    1.0
+  ],
+  "compare": [
+    "market:synthetic",
+    "model:toy-forecaster"
+  ],
+  "inclusion": {
+    "event_start_from": null,
+    "event_start_to": null,
+    "min_volume": null,
+    "sources": null
+  },
+  "label_map": null,
+  "note": "README example on synthetic data",
+  "registered_at": "2026-12-09T15:47:11Z",
+  "schema_version": 1,
+  "snapshot_rule": {
+    "description": "per (event_id, source, contract_id) use the latest forecast made at least min_lead_minutes before event_start; forecasts at or after event_start are leakage and are excluded",
+    "min_lead_minutes": 60,
+    "type": "latest_before_start"
+  },
+  "tool": "odds-audit"
+}
