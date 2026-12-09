@@ -1,4 +1,5 @@
 {
+  "author": "agent:rowan",
   "bins": [
     0.0,
     0.1,
@@ -23,11 +24,20 @@
     "sources": null
   },
   "label_map": null,
+  "lead_minutes_by_type": {},
+  "min_n": 100,
+  "mode": "standard",
   "note": "README example on synthetic data",
-  "registered_at": "2026-12-09T15:47:11Z",
-  "schema_version": 1,
+  "paired_max_gap_minutes": 60,
+  "reference_price": "synthetic: stated probability",
+  "registered_at": "2026-12-09T16:05:19Z",
+  "registry_required": false,
+  "require_time_evidence": false,
+  "resolver": "synthetic generator",
+  "schema_version": 2,
+  "sealed_by": [],
   "snapshot_rule": {
-    "description": "per (event_id, source, contract_id) use the latest forecast made at least min_lead_minutes before event_start; forecasts at or after event_start are leakage and are excluded",
+    "description": "per (event_id, source, contract_id) use the latest forecast made at least the lead time (per claim_type if listed) before event_start; forecasts at or after event_start are leakage and are excluded",
     "min_lead_minutes": 60,
     "type": "latest_before_start"
   },

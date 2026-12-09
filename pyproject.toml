@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "odds-audit"
-version = "0.1.0"
+version = "0.1.1"
 description = "Eval hygiene for anything that states odds or probabilities"
 readme = "README.md"
 license = {text = "MIT"}

@@ -1,2 +1,2 @@
 """odds-audit: eval hygiene for anything that states odds or probabilities."""
-__version__ = "0.1.0"
+__version__ = "0.1.1"

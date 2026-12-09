@@ -126,3 +126,78 @@ def cluster_bootstrap_mean(values, clusters, reps=2000, seed=12345):
         means.append(tot / cnt)
     means.sort()
     return means[int(0.025 * reps)], means[int(0.975 * reps) - 1]
+
+
+def murphy(ps, ys, edges):
+    """Binned Murphy decomposition of the Brier score.
+
+    Brier ~= reliability - resolution + uncertainty (exact up to the within-bin spread of
+    forecasts, reported as 'within_bin'). Reliability: how far each bin's forecast sits from
+    what happened (lower is better). Resolution: how much the forecasts separate cases that
+    turn out differently (higher is better). A forecaster who always says the base rate is
+    perfectly reliable and has zero resolution: calibrated but useless.
+    """
+    n = len(ps)
+    obar = sum(ys) / n
+    bins = [[] for _ in range(len(edges) - 1)]
+    for p, y in zip(ps, ys):
+        bins[bin_index(p, edges)].append((p, y))
+    rel = res = 0.0
+    for b in bins:
+        if not b:
+            continue
+        m = len(b)
+        pk = sum(p for p, _ in b) / m
+        ok = sum(y for _, y in b) / m
+        rel += m / n * (pk - ok) ** 2
+        res += m / n * (ok - obar) ** 2
+    unc = obar * (1 - obar)
+    bs = brier(ps, ys)
+    return {"reliability": rel, "resolution": res, "uncertainty": unc,
+            "within_bin": bs - (rel - res + unc),
+            "brier_skill_score": (1 - bs / unc) if unc > 0 else None,
+            "resolution_share": (res / unc) if unc > 0 else None}
+
+
+def spread(ps, edges):
+    """Distribution of stated probabilities: counts per bin, SD, and share near 50%."""
+    counts = [0] * (len(edges) - 1)
+    for p in ps:
+        counts[bin_index(p, edges)] += 1
+    n = len(ps)
+    m = sum(ps) / n
+    sd = math.sqrt(sum((p - m) ** 2 for p in ps) / n)
+    return {"counts_per_bin": counts, "sd": sd,
+            "share_0.4_to_0.6": sum(1 for p in ps if 0.4 <= p <= 0.6) / n}
+
+
+def pearson(xs, ys):
+    n = len(xs)
+    if n < 3:
+        return None
+    mx, my = sum(xs) / n, sum(ys) / n
+    sxy = sum((x - mx) * (y - my) for x, y in zip(xs, ys))
+    sxx = sum((x - mx) ** 2 for x in xs)
+    syy = sum((y - my) ** 2 for y in ys)
+    if sxx <= 0 or syy <= 0:
+        return None
+    return sxy / math.sqrt(sxx * syy)
+
+
+def within_outcome_correlation(pa, pb, ys):
+    """Correlation of two sources' forecasts after removing what the outcome explains:
+    pooled within the y=0 and y=1 groups. Plain correlation of errors (p - y) is dominated
+    by the shared outcome, so two unrelated forecasters would look strongly correlated."""
+    sxy = sxx = syy = 0.0
+    for g in (0, 1):
+        A = [a for a, y in zip(pa, ys) if y == g]
+        B = [b for b, y in zip(pb, ys) if y == g]
+        if len(A) < 2:
+            continue
+        ma, mb = sum(A) / len(A), sum(B) / len(B)
+        sxy += sum((a - ma) * (b - mb) for a, b in zip(A, B))
+        sxx += sum((a - ma) ** 2 for a in A)
+        syy += sum((b - mb) ** 2 for b in B)
+    if sxx <= 0 or syy <= 0:
+        return None
+    return sxy / math.sqrt(sxx * syy)

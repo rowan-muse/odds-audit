@@ -10,14 +10,20 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
 from odds_audit import metrics as M
-from odds_audit.checks import apply_plan, audit
-from odds_audit.data import Row, load_csv, write_csv
+from datetime import datetime, timezone
+from odds_audit.checks import RegistryRequired, RetrospectiveRefused, apply_plan, audit
+from odds_audit.data import Row, load_csv, load_csv_full, load_registry, write_csv
+from odds_audit.power import power_table
+from odds_audit.report import render
+from odds_audit.synth import make_two_way
 from odds_audit.odds import (american_to_prob, decimal_to_prob, fractional_to_prob,
                              overround, remove_vig)
 from odds_audit.prereg import PreregMismatch, load_verified, make_prereg, write_prereg
 from odds_audit.synth import make
 
 PLAN = make_prereg(registered_at="2025-12-01T00:00:00Z")
+FUTURE = datetime(2030, 1, 1, tzinfo=timezone.utc)
+SMALL = make_prereg(registered_at="2025-12-01T00:00:00Z", min_n=20)
 
 
 def run_cli(*args):
@@ -88,7 +94,7 @@ class TestPrereg(unittest.TestCase):
     def test_cli_refuses_tampered_plan(self):
         with tempfile.TemporaryDirectory() as d:
             plan, data = os.path.join(d, "plan.json"), os.path.join(d, "data.csv")
-            rows, _ = make(n_events=50)
+            rows, _ = make(n_events=50, t0=FUTURE)
             write_csv(data, rows)
             r = run_cli("prereg", "--out", plan)
             self.assertEqual(r.returncode, 0, r.stderr)
@@ -131,10 +137,16 @@ class TestLeakage(unittest.TestCase):
         for r in sel:
             self.assertGreaterEqual(r.event_start - r.forecast_time, timedelta(minutes=60))
 
-    def test_retrospective_warning(self):
+    def test_retrospective_refused_without_flag(self):
         rows, _ = make(n_events=10)
         plan = make_prereg(registered_at="2027-01-01T00:00:00Z")
-        self.assertEqual(audit(rows, plan)["counts"]["events_started_before_registration"], 10)
+        with self.assertRaises(RetrospectiveRefused):
+            audit(rows, plan)
+        rep = audit(rows, plan, allow_retrospective=True)
+        self.assertEqual(rep["counts"]["events_started_before_registration"], 10)
+        self.assertTrue(rep["counts"]["retrospective"])
+        self.assertEqual(rep["counts"]["registered_at"], "2027-01-01T00:00:00Z")
+        self.assertEqual(rep["counts"]["earliest_event_start"], "2026-01-01T00:00:00Z")
 
 
 class TestCalibration(unittest.TestCase):
