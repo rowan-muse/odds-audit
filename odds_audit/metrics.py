@@ -5,11 +5,20 @@ import random
 EPS = 1e-6
 
 
+def _check(ps, ys):
+    if len(ps) != len(ys):
+        raise ValueError(f"{len(ps)} forecasts but {len(ys)} outcomes")
+    if not ps:
+        raise ValueError("no forecasts to score")
+
+
 def brier(ps, ys):
+    _check(ps, ys)
     return sum((p - y) ** 2 for p, y in zip(ps, ys)) / len(ps)
 
 
 def log_loss(ps, ys):
+    _check(ps, ys)
     tot = 0.0
     for p, y in zip(ps, ys):
         p = min(max(p, EPS), 1 - EPS)
@@ -36,6 +45,7 @@ def bin_index(p, edges):
 
 
 def calibration_table(ps, ys, edges):
+    _check(ps, ys)
     bins = [[] for _ in range(len(edges) - 1)]
     for p, y in zip(ps, ys):
         bins[bin_index(p, edges)].append((p, y))
@@ -71,12 +81,24 @@ def clustered_ess(values, clusters):
     for v, c in zip(values, clusters):
         sums[c] = sums.get(c, 0.0) + (v - mean)
     robust = sum(s * s for s in sums.values())
+    if len(sums) == 1:
+        return 1.0, 1                # one cluster: one independent unit, whatever n is
     if robust <= 0:
         return float(n), len(sums)
     return min(float(n), n * naive / robust), len(sums)
 
 
-def logistic_calibration(ps, ys, iters=50):
+def _loglik(xs, ys, a, b):
+    t = 0.0
+    for x, y in zip(xs, ys):
+        z = a + b * x
+        # log(1 + e^z) computed stably
+        sp = z + math.log1p(math.exp(-z)) if z > 0 else math.log1p(math.exp(z))
+        t += y * z - sp
+    return t
+
+
+def logistic_calibration(ps, ys, iters=100):
     """Fit outcome ~ a + b*logit(p). b == 1 and a == 0 for perfect calibration.
 
     b > 1: forecasts too compressed toward 50% (longshots overpriced, favourites
@@ -102,6 +124,12 @@ def logistic_calibration(ps, ys, iters=50):
             return None
         da = (h11 * g0 - h01 * g1) / det
         db = (-h01 * g0 + h00 * g1) / det
+        # damped Newton: halve the step until the log-likelihood does not fall. Plain Newton
+        # started at b=1 diverges when the true slope is near 0 (found in round-3 testing).
+        base, step = _loglik(xs, ys, a, b), 1.0
+        while step > 1e-6 and _loglik(xs, ys, a + step * da, b + step * db) < base - 1e-12:
+            step /= 2
+        da, db = step * da, step * db
         a += da
         b += db
         if abs(da) < 1e-10 and abs(db) < 1e-10:
@@ -117,8 +145,8 @@ def cluster_bootstrap_mean(values, clusters, reps=2000, seed=12345):
     groups = {}
     for v, c in zip(values, clusters):
         groups.setdefault(c, []).append(v)
-    if not groups:
-        return (None, None)
+    if len(groups) < 2:
+        return (None, None)        # resampling one cluster gives a fake zero-width interval
     keys = sorted(groups)          # fixed order: identical output whatever the row order
     rng = random.Random(seed)
     means = []
@@ -137,12 +165,14 @@ def cluster_bootstrap_mean(values, clusters, reps=2000, seed=12345):
 def murphy(ps, ys, edges):
     """Binned Murphy decomposition of the Brier score.
 
-    Brier ~= reliability - resolution + uncertainty (exact up to the within-bin spread of
-    forecasts, reported as 'within_bin'). Reliability: how far each bin's forecast sits from
+    Brier ~= reliability - resolution + uncertainty. The binned identity is not exact: the
+    remainder, reported as 'within_bin', is within-bin forecast variance minus twice the
+    within-bin covariance of forecast and outcome, so it can be negative. Reliability: how far each bin's forecast sits from
     what happened (lower is better). Resolution: how much the forecasts separate cases that
     turn out differently (higher is better). A forecaster who always says the base rate is
     perfectly reliable and has zero resolution: calibrated but useless.
     """
+    _check(ps, ys)
     n = len(ps)
     obar = sum(ys) / n
     bins = [[] for _ in range(len(edges) - 1)]
@@ -177,6 +207,11 @@ def spread(ps, edges):
             "share_0.4_to_0.6": sum(1 for p in ps if 0.4 <= p <= 0.6) / n}
 
 
+def _flat(ss, vals):
+    """True when a sum of squared deviations is zero or only rounding noise."""
+    return ss <= 1e-12 * max(1.0, sum(v * v for v in vals))
+
+
 def pearson(xs, ys):
     n = len(xs)
     if n < 3:
@@ -185,7 +220,7 @@ def pearson(xs, ys):
     sxy = sum((x - mx) * (y - my) for x, y in zip(xs, ys))
     sxx = sum((x - mx) ** 2 for x in xs)
     syy = sum((y - my) ** 2 for y in ys)
-    if sxx <= 0 or syy <= 0:
+    if _flat(sxx, xs) or _flat(syy, ys):
         return None
     return sxy / math.sqrt(sxx * syy)
 
@@ -194,6 +229,8 @@ def within_outcome_correlation(pa, pb, ys):
     """Correlation of two sources' forecasts after removing what the outcome explains:
     pooled within the y=0 and y=1 groups. Plain correlation of errors (p - y) is dominated
     by the shared outcome, so two unrelated forecasters would look strongly correlated."""
+    if not (len(pa) == len(pb) == len(ys)):
+        raise ValueError("pa, pb and ys must be the same length")
     sxy = sxx = syy = 0.0
     for g in (0, 1):
         A = [a for a, y in zip(pa, ys) if y == g]
@@ -204,6 +241,6 @@ def within_outcome_correlation(pa, pb, ys):
         sxy += sum((a - ma) * (b - mb) for a, b in zip(A, B))
         sxx += sum((a - ma) ** 2 for a in A)
         syy += sum((b - mb) ** 2 for b in B)
-    if sxx <= 0 or syy <= 0:
+    if _flat(sxx, pa) or _flat(syy, pb):
         return None
     return sxy / math.sqrt(sxx * syy)
