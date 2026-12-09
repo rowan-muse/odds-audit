@@ -84,8 +84,8 @@ def logistic_calibration(ps, ys, iters=50):
     Returns (a, b, se_a, se_b) or None if the fit fails.
     """
     xs = [math.log(min(max(p, EPS), 1 - EPS) / (1 - min(max(p, EPS), 1 - EPS))) for p in ps]
-    a = b = 0.0
-    b = 1.0
+    a, b = 0.0, 1.0
+    converged = False
     for _ in range(iters):
         g0 = g1 = h00 = h01 = h11 = 0.0
         for x, y in zip(xs, ys):
@@ -105,7 +105,10 @@ def logistic_calibration(ps, ys, iters=50):
         a += da
         b += db
         if abs(da) < 1e-10 and abs(db) < 1e-10:
+            converged = True
             break
+    if not converged or abs(b) > 1e6:
+        return None                # no stable fit (e.g. separation): report nothing, not noise
     return a, b, math.sqrt(h11 / det), math.sqrt(h00 / det)
 
 
@@ -114,7 +117,9 @@ def cluster_bootstrap_mean(values, clusters, reps=2000, seed=12345):
     groups = {}
     for v, c in zip(values, clusters):
         groups.setdefault(c, []).append(v)
-    keys = list(groups)
+    if not groups:
+        return (None, None)
+    keys = sorted(groups)          # fixed order: identical output whatever the row order
     rng = random.Random(seed)
     means = []
     for _ in range(reps):
@@ -125,7 +130,8 @@ def cluster_bootstrap_mean(values, clusters, reps=2000, seed=12345):
             cnt += len(g)
         means.append(tot / cnt)
     means.sort()
-    return means[int(0.025 * reps)], means[int(0.975 * reps) - 1]
+    k = int(0.025 * reps)          # same number of draws cut from each tail
+    return means[k], means[reps - 1 - k]
 
 
 def murphy(ps, ys, edges):

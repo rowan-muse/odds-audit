@@ -16,7 +16,7 @@ Source: agent:hedger
   VERDICT: no detectable miscalibration, but LOW RESOLUTION: forecasts barely separate outcomes (hedging toward the base rate?)
   n=1500  events=1500  effective n=1500.0
   Brier 0.2506 [0.2501, 0.2511] (always-base-rate 0.2499)  log loss 0.6944
-  Murphy: reliability 0.0010  resolution 0.0005  uncertainty 0.2499  skill score -0.003
+  Murphy: reliability 0.0010  resolution 0.0005  uncertainty 0.2499  within-bin 0.0002  skill score -0.003  (Brier = rel - res + unc + within-bin)
   stated-probability spread: SD 0.010, 100% between 0.4 and 0.6
   ECE 0.0312
   bin         n     forecast  observed  95% interval     flag
@@ -29,7 +29,7 @@ Source: book:synthetic
   VERDICT: miscalibrated: favourite-longshot pattern: forecasts too close to 50% (slope > 1) (CAUTION: the slope conclusion changes with the de-vig method)
   n=3000  events=1500  effective n=1500.0
   Brier 0.1853 [0.1762, 0.1938] (always-base-rate 0.2500)  log loss 0.5516
-  Murphy: reliability 0.0015  resolution 0.0655  uncertainty 0.2500  skill score 0.259
+  Murphy: reliability 0.0015  resolution 0.0655  uncertainty 0.2500  within-bin -0.0007  skill score 0.259  (Brier = rel - res + unc + within-bin)
   stated-probability spread: SD 0.224, 31% between 0.4 and 0.6
   ECE 0.0315
   bin         n     forecast  observed  95% interval     flag
@@ -49,7 +49,7 @@ Source: market:synthetic
   VERDICT: miscalibrated: favourite-longshot pattern: forecasts too close to 50% (slope > 1)
   n=1500  events=1500  effective n=1500.0
   Brier 0.1778 [0.1698, 0.1859] (always-base-rate 0.2499)  log loss 0.5329
-  Murphy: reliability 0.0035  resolution 0.0746  uncertainty 0.2499  skill score 0.289
+  Murphy: reliability 0.0035  resolution 0.0746  uncertainty 0.2499  within-bin -0.0010  skill score 0.289  (Brier = rel - res + unc + within-bin)
   stated-probability spread: SD 0.230, 28% between 0.4 and 0.6
   ECE 0.0538
   bin         n     forecast  observed  95% interval     flag
@@ -70,7 +70,7 @@ Source: model:toy-forecaster
   VERDICT: miscalibrated: 8 bins outside their 95% interval
   n=1500  events=1500  effective n=1500.0
   Brier 0.3266 [0.3124, 0.3420] (always-base-rate 0.2499)  log loss 1.0045
-  Murphy: reliability 0.0780  resolution 0.0009  uncertainty 0.2499  skill score -0.307
+  Murphy: reliability 0.0780  resolution 0.0009  uncertainty 0.2499  within-bin -0.0004  skill score -0.307  (Brier = rel - res + unc + within-bin)
   stated-probability spread: SD 0.287, 20% between 0.4 and 0.6
   ECE 0.2272
   bin         n     forecast  observed  95% interval     flag

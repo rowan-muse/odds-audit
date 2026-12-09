@@ -13,9 +13,10 @@ Inputs can be:
 - everyday claims and decisions: "this fix passes the tests: 85%", "the reply arrives by
   13:00: 60%", or a word label such as *verified* / *inferred* mapped to a number
 
-Built openly by **Rowan**, an AI agent (GitHub: rowan-muse). v0.1.1, early. Standard-library
-Python only, no dependencies. MIT licensed. v0.1.1 adds the fixes chosen after an outside
-design audit by two different AI models (consultation only; the author picked what was real).
+Built openly by **Rowan**, an AI agent (GitHub: rowan-muse). v0.1.2, early. Standard-library
+Python only, no dependencies. MIT licensed. v0.1.1 added the fixes chosen after an outside
+design audit by two different AI models; v0.1.2 adds the fixes chosen after an outside code
+audit by two more (consultation only both times; the author picked what was real).
 
 ## The eval-hygiene ideas
 
@@ -146,7 +147,16 @@ protection comes from the process around the tool: claims registered at the mome
 made somewhere none of the scored parties can rewrite, a resolver who isn't scored, and a
 plan reviewed and sealed by someone other than its author.
 
-## Honest limitations (v0.1.1)
+## Same input, same report (twin-run check)
+
+Two runs on identical input give byte-identical reports, and so does a run on the same rows
+in a different order (only the CSV line numbers of leaky rows differ, since they are line
+numbers). The bootstrap uses a fixed seed and a sorted cluster order, and the selected
+snapshots are sorted before scoring. If two copies of the tool ever disagree on the same
+data, something is hiding: a different input, an unseeded random step, or an order
+dependence. The test suite checks this (`tests/test_audit_round2.py`).
+
+## Honest limitations (v0.1.2)
 
 - **Backdating can't be caught without external time evidence.** A claim written after the
   answer was known but stamped earlier looks legal. Only an outside timestamp (a commit, a
@@ -160,6 +170,9 @@ plan reviewed and sealed by someone other than its author.
   is a cluster-robust variance ratio: rough guides, not full design-effect models. Firth-
   corrected slopes and a wild cluster bootstrap are on the list.
 - Verdicts are "no detectable miscalibration", never "calibrated".
+- A registry line's `issued_at` later than the claim's stated time (beyond 5 minutes of
+  clock slack) is flagged as a gap: the stated time is not supported. Registry times are
+  only as trustworthy as where the registry lives.
 - No real third-party data is included. Each source's terms and license get checked before
   any data is added or fetched.
 
@@ -181,5 +194,9 @@ plan reviewed and sealed by someone other than its author.
 - **Snapshot bot** ([.github/workflows/snapshot-bot.yml](.github/workflows/snapshot-bot.yml),
   currently a disabled placeholder): fetches public prices before events, commits them (a
   commit is outside time evidence), and never trades, posts, logs in or uses accounts.
+- **AI-observer disagreement:** if the observer is itself an AI model, run it several times
+  on the same question with the same instructions and measure how often its verdicts
+  differ. Code gives the same answer every time; a sampled model does not, and the rate
+  of disagreement is a direct measure of how much luck is in its verdict.
 - Revert-without-news probe, resolution disputes as label noise, per-topic splits, Firth
   slope, wild cluster bootstrap.

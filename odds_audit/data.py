@@ -29,7 +29,8 @@ it is leakage. An AI forecaster is just another source, e.g. source="model:<name
 """
 import csv
 from dataclasses import dataclass
-from datetime import datetime
+import math
+from datetime import datetime, timedelta, timezone
 
 REQUIRED = ["event_id", "source", "forecast_prob", "forecast_time", "event_start", "outcome"]
 
@@ -76,7 +77,7 @@ def parse_time(s, line=None):
     if t.tzinfo is None:
         raise ValueError(f"line {line}: timestamp {s!r} has no timezone; add Z or an offset "
                          "such as -05:00 (a guessed timezone can hide leakage)")
-    return t
+    return t.astimezone(timezone.utc)   # one zone everywhere: mixed offsets compare and print alike
 
 
 def parse_prob(raw, line, what="forecast_prob"):
@@ -147,6 +148,10 @@ def load_csv_full(path, label_map=None):
                 p = parse_prob(raw, i)
             rp = (rec.get("raw_prob") or "").strip()
             vol = (rec.get("volume") or "").strip()
+            if vol:
+                v = float(vol)
+                if not math.isfinite(v) or v < 0:
+                    raise ValueError(f"line {i}: volume must be a finite number >= 0, got {vol!r}")
             row = Row(
                 event_id=(rec.get("event_id") or "").strip(),
                 source=(rec.get("source") or "").strip(),
@@ -200,7 +205,7 @@ def load_registry(path):
     Columns: claim_id (or event_id), optional who/source, optional issued_at, optional
     evidence (commit SHA / URL). Duplicate ids are rejected.
     """
-    out, seen = [], set()
+    out, seen, keyed = [], set(), set()
     with open(path, newline="", encoding="utf-8") as fh:
         for i, rec in enumerate(csv.DictReader(fh), start=2):
             rec = _canon(rec)
@@ -211,8 +216,13 @@ def load_registry(path):
             if (cid, src) in seen:
                 raise ValueError(f"registry line {i}: duplicate claim id {cid!r}")
             seen.add((cid, src))
+            keyed.add(bool(src))
+            if len(keyed) > 1:
+                raise ValueError(f"registry line {i}: some lines name a source and some don't; "
+                                 "fill the source on every line or on none")
+            iss = (rec.get("issued_at") or "").strip()
             out.append({"event_id": cid, "source": src,
-                        "issued_at": (rec.get("issued_at") or "").strip(),
+                        "issued_at": parse_time(iss, f"registry {i}") if iss else None,
                         "evidence": (rec.get("evidence") or "").strip()})
     return out
 

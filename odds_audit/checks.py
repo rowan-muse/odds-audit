@@ -9,6 +9,7 @@ from .prereg import plan_get
 MISCAL_BINS = 3            # bins outside their 95% interval needed to call miscalibration
 HEDGE_RESOLUTION_SHARE = 0.05
 MIN_SLOPE_SD = 0.05         # below this spread of stated probabilities the slope is noise
+REGISTRY_TOLERANCE = timedelta(minutes=5)   # clock slack between a claim and its registry line
 
 
 class RetrospectiveRefused(Exception):
@@ -33,7 +34,7 @@ def _iso(t):
 
 def _lead(plan, row):
     by = plan_get(plan, "lead_minutes_by_type") or {}
-    m = by.get(row.claim_type, plan["snapshot_rule"]["min_lead_minutes"])
+    m = by.get(row.claim_type, plan.get("snapshot_rule", {}).get("min_lead_minutes", 60))
     return timedelta(minutes=m)
 
 
@@ -62,7 +63,8 @@ def _select(rows, plan, counts=None, prefix=""):
         k = (r.event_id, r.source, r.contract_id)
         if k not in latest or r.forecast_time > latest[k].forecast_time:
             latest[k] = r
-    return list(latest.values())
+    # sorted so every later step sees the same order whatever order the CSV rows came in
+    return [latest[k] for k in sorted(latest, key=lambda k: (k[0], k[1], k[2]))]
 
 
 def apply_plan(rows, plan):
@@ -287,8 +289,21 @@ def registry_check(registry, rows, aside):
         out["_all"] = {"registered": len(R), "missing": sorted(R - allD)[:50],
                        "missing_n": len(R - allD),
                        "drop_rate": (len(R - allD) / len(R)) if R else None}
+    # A registry line issued later than the claim says it was made means the stated time
+    # is not supported: the claim may have been backdated.
+    issued = {(e["event_id"], e["source"]): e["issued_at"] for e in registry if e.get("issued_at")}
+    late = {}
+    for r in list(rows) + list(aside):
+        t = issued.get((r.event_id, r.source if keyed else ""))
+        if t is not None and t > r.forecast_time + REGISTRY_TOLERANCE:
+            late.setdefault(r.source if keyed else "_all", set()).add(r.event_id)
+    for s, ids in late.items():
+        out.setdefault(s, {"registered": None, "missing_n": 0, "drop_rate": None})
+        out[s]["registered_after_stated"] = sorted(ids)[:50]
+        out[s]["registered_after_stated_n"] = len(ids)
     for v in out.values():
-        v["gaps"] = bool(v.get("missing_n") or v.get("unregistered_n"))
+        v["gaps"] = bool(v.get("missing_n") or v.get("unregistered_n")
+                         or v.get("registered_after_stated_n"))
     return out
 
 

@@ -90,7 +90,7 @@ def main(argv=None):
     if a.cmd == "score":
         try:
             plan, sha = load_verified(a.prereg, a.sha)
-        except PreregMismatch as e:
+        except (PreregMismatch, ValueError) as e:
             print(f"REFUSED: {e}", file=sys.stderr)
             return 2
         try:

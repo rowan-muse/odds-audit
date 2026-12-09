@@ -37,7 +37,9 @@ def render(rep, sha):
         for s, v in rep["registry"].items():
             L.append(f"  {s}: registered {v['registered'] if v['registered'] is not None else '-'}"
                      f"  missing {v['missing_n']}  unregistered {v.get('unregistered_n', 0)}"
-                     f"  drop rate {_f(v['drop_rate'])}{'  GAPS' if v['gaps'] else ''}")
+                     f"  drop rate {_f(v['drop_rate'])}"
+                     f"  registered after stated time {v.get('registered_after_stated_n', 0)}"
+                     f"{'  GAPS' if v['gaps'] else ''}")
     for s, r in rep["sources"].items():
         m = r["murphy"]
         L += ["", f"Source: {s}",
@@ -46,7 +48,8 @@ def render(rep, sha):
               f"  Brier {_f(r['brier'], 4)} [{_f(r['brier_ci95'][0], 4)}, {_f(r['brier_ci95'][1], 4)}]"
               f" (always-base-rate {_f(r['brier_climatology'], 4)})  log loss {_f(r['log_loss'], 4)}",
               f"  Murphy: reliability {_f(m['reliability'], 4)}  resolution {_f(m['resolution'], 4)}"
-              f"  uncertainty {_f(m['uncertainty'], 4)}  skill score {_f(m['brier_skill_score'], 3)}",
+              f"  uncertainty {_f(m['uncertainty'], 4)}  within-bin {_f(m['within_bin'], 4)}"
+              f"  skill score {_f(m['brier_skill_score'], 3)}  (Brier = rel - res + unc + within-bin)",
               f"  stated-probability spread: SD {_f(r['spread']['sd'])}, "
               f"{100 * r['spread']['share_0.4_to_0.6']:.0f}% between 0.4 and 0.6"]
         if r["gated"]:
