@@ -66,12 +66,16 @@ def render(rep, sha):
         if "slope" in fl:
             L.append(f"  calibration slope {_f(fl['slope'], 2)} "
                      f"[{_f(fl['slope_ci'][0], 2)}, {_f(fl['slope_ci'][1], 2)}]: {fl['verdict']}")
+        elif fl.get("verdict"):
+            L.append(f"  calibration slope: {fl['verdict']}")
         dv = r.get("devig_sensitivity")
         if dv:
             L.append(f"  de-vig sensitivity ({dv['markets']} markets): " + "; ".join(
                 f"{k} slope {_f(dv[k]['slope'], 2)} [{_f(dv[k]['slope_ci'][0], 2)}, "
                 f"{_f(dv[k]['slope_ci'][1], 2)}]" for k in ("raw", "proportional", "power") if k in dv)
-                + ("" if dv["robust"] else "  -> CONCLUSION DEPENDS ON THE DE-VIG METHOD"))
+                + ("" if dv["robust"] else "  -> CONCLUSION DEPENDS ON THE DE-VIG METHOD")
+                + (f"  ({dv['markets_skipped']} market groups skipped: incomplete or not exactly "
+                   "one winner)" if dv.get("markets_skipped") else ""))
         liq = r["liquidity"]
         if "note" in liq:
             L.append(f"  liquidity: {liq['note']}")
@@ -84,7 +88,8 @@ def render(rep, sha):
         for s, v in rep["drop_sensitivity"].items():
             L.append(f"  {s}: {v['set_aside']} set aside ({v['unresolved']} unresolved, "
                      f"{v['void']} void); Brier {_f(v['brier_scored'], 4)} scored, "
-                     f"{_f(v['brier_if_all_0'], 4)} if all 0, {_f(v['brier_if_all_1'], 4)} if all 1")
+                     f"{_f(v['brier_if_all_0'], 4)} if all 0, {_f(v['brier_if_all_1'], 4)} if all 1; "
+                     f"bounds {_f(v['brier_best_case'], 4)} best to {_f(v['brier_worst_case'], 4)} worst")
     if "paired" in rep:
         p = rep["paired"]
         L += ["", f"Paired comparison {p['sources'][0]} vs {p['sources'][1]}: {p['pairs']} shared"
@@ -93,7 +98,8 @@ def render(rep, sha):
               "outcome mismatch)"]
         if p["pairs"]:
             L.append(f"  snapshot time gap median {_f(p['time_gap_minutes']['median'], 0)} min, "
-                     f"max {_f(p['time_gap_minutes']['max'], 0)} min")
+                     f"max {_f(p['time_gap_minutes']['max'], 0)} min, mean signed (a-b) "
+                     f"{_f(p['time_gap_minutes']['mean_signed_a_minus_b'], 0)} min")
             L.append(f"  mean Brier difference (a-b) {_f(p['mean_brier_diff_a_minus_b'], 4)} "
                      f"[{_f(p['ci95'][0], 4)}, {_f(p['ci95'][1], 4)}]: {p['verdict']}")
     if rep.get("cross_source"):
