@@ -1,0 +1,46 @@
+odds-audit report (pre-registration sha256 a9150a40d3ea35753515586ca471aa8aa8a7a93a649d49f40110369889a007b7)
+
+Data handling
+  rows read                         6138
+  LEAKAGE: forecasts at/after start 138  (excluded)
+  after inclusion filter            6000
+  inside lead window (excluded)     3000
+  snapshots scored                  3000
+  first leaky CSV lines: [58, 81, 90, 103, 110, 121, 126, 137, 142, 157]
+  WARNING: 2742 scored snapshots are for events that started before the plan was registered (retrospective, not sealed).
+
+Source: market:synthetic
+  n=1500  events=1500  effective n=1500.0
+  Brier 0.1778 (always-base-rate 0.2499)  log loss 0.5329  ECE 0.0538
+  bin         n     forecast  observed  95% interval     flag
+  0.00-0.10     35   0.082     0.000     0.000-0.099      
+  0.10-0.20    145   0.154     0.110     0.069-0.172      
+  0.20-0.30    175   0.251     0.194     0.142-0.259      
+  0.30-0.40    192   0.350     0.307     0.246-0.376      
+  0.40-0.50    204   0.450     0.397     0.332-0.466      
+  0.50-0.60    212   0.555     0.519     0.452-0.585      
+  0.60-0.70    200   0.648     0.745     0.680-0.800      OUTSIDE
+  0.70-0.80    152   0.748     0.829     0.761-0.881      OUTSIDE
+  0.80-0.90    145   0.849     0.862     0.797-0.909      
+  0.90-1.00     40   0.917     0.950     0.835-0.986      
+  calibration slope 1.31 [1.16, 1.45]: favourite-longshot pattern: forecasts too close to 50% (slope > 1)
+  liquidity terciles: low n=500 Brier 0.1792 ECE 0.0902; mid n=500 Brier 0.1754 ECE 0.0764; high n=500 Brier 0.1788 ECE 0.0522
+
+Source: model:toy-forecaster
+  n=1500  events=1500  effective n=1500.0
+  Brier 0.3266 (always-base-rate 0.2499)  log loss 1.0045  ECE 0.2272
+  bin         n     forecast  observed  95% interval     flag
+  0.00-0.10    146   0.042     0.486     0.407-0.567      OUTSIDE
+  0.10-0.20    131   0.155     0.473     0.390-0.558      OUTSIDE
+  0.20-0.30    142   0.249     0.500     0.419-0.581      OUTSIDE
+  0.30-0.40    152   0.352     0.434     0.358-0.514      OUTSIDE
+  0.40-0.50    142   0.447     0.465     0.385-0.547      
+  0.50-0.60    162   0.549     0.543     0.466-0.618      
+  0.60-0.70    174   0.648     0.517     0.443-0.590      OUTSIDE
+  0.70-0.80    158   0.750     0.513     0.435-0.589      OUTSIDE
+  0.80-0.90    141   0.848     0.511     0.429-0.592      OUTSIDE
+  0.90-1.00    152   0.959     0.467     0.390-0.546      OUTSIDE
+  liquidity terciles: low n=500 Brier 0.3385 ECE 0.2423; mid n=500 Brier 0.3116 ECE 0.2145; high n=500 Brier 0.3296 ECE 0.2343
+
+Paired comparison market:synthetic vs model:toy-forecaster: 1500 shared
+  mean Brier difference (a-b) -0.1488 [-0.1671, -0.1305]: market:synthetic better on shared events
