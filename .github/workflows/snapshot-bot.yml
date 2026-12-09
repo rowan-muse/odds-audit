@@ -1,0 +1,22 @@
+# Placeholder for the future read-only snapshot bot. DISABLED: manual trigger only, no schedule.
+#
+# What it will do (v0.2+): fetch PUBLIC prices/odds for events that have not started yet,
+# and commit those snapshots to this repo, so later scoring uses forecasts that were
+# provably captured before the outcome existed (forward capture cannot leak).
+#
+# What it will never do: trade, bet, post anywhere, log in to any site, or use accounts,
+# money or personal data. Each data source's terms and license get checked before it is added.
+name: snapshot-bot (disabled placeholder)
+
+on:
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  placeholder:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Not built yet
+        run: echo "Snapshot bot is not implemented yet; this workflow does nothing."
