@@ -328,6 +328,12 @@ def registry_check(registry, rows, aside):
         out.setdefault(s, {"registered": None, "missing_n": 0, "drop_rate": None})
         out[s]["registered_after_stated"] = sorted(ids)[:50]
         out[s]["registered_after_stated_n"] = len(ids)
+    # Sources with no registry times could not be checked for late registration: say so
+    # (None) instead of reporting a clean 0. (round-4 audit)
+    timed = {(e["source"] if keyed else "_all") for e in registry if e.get("issued_at")}
+    for s, v in out.items():
+        if "registered_after_stated_n" not in v:
+            v["registered_after_stated_n"] = 0 if s in timed else None
     for v in out.values():
         v["gaps"] = bool(v.get("missing_n") or v.get("unregistered_n")
                          or v.get("registered_after_stated_n"))
