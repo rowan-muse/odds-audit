@@ -1,7 +1,9 @@
 """Command line: odds-audit prereg | score | convert | power"""
 import argparse
 import json
+import os
 import sys
+import tempfile
 
 from . import __version__
 from .checks import RegistryRequired, RetrospectiveRefused, audit
@@ -11,14 +13,55 @@ from .prereg import PreregMismatch, load_verified, make_prereg, write_prereg
 from .report import render
 
 
-def _kv(s, cast=float):
+def _kv(s, cast=float, flag="option"):
+    """Parse k=v,k=v. Malformed input raises ValueError with a readable message."""
     if not s:
         return None
     out = {}
     for x in s.split(","):
-        k, v = x.split("=", 1)
-        out[k.strip()] = cast(v)
+        x = x.strip()
+        if not x:
+            continue
+        k, sep, v = x.partition("=")
+        if not sep or not k.strip() or not v.strip():
+            raise ValueError(f"{flag}: expected key=value pairs, got {x!r}")
+        try:
+            out[k.strip()] = cast(v.strip())
+        except ValueError:
+            raise ValueError(f"{flag}: bad value for {k.strip()!r}: {v.strip()!r}") from None
     return out
+
+
+def _list(s):
+    """Comma-separated list, spaces stripped, empties dropped ("a, b," -> ["a", "b"])."""
+    if not s:
+        return None
+    out = [x.strip() for x in s.split(",") if x.strip()]
+    return out or None
+
+
+def _sizes(s):
+    try:
+        out = tuple(int(x) for x in _list(s) or [])
+    except ValueError:
+        raise ValueError(f"--sizes: expected positive whole numbers, got {s!r}") from None
+    if not out or any(n <= 0 for n in out):
+        raise ValueError(f"--sizes: expected positive whole numbers, got {s!r}")
+    return out
+
+
+def _write_json_atomic(path, obj):
+    """Write to a temp file in the same folder, then rename: no half-written reports."""
+    d = os.path.dirname(os.path.abspath(path))
+    fd, tmp = tempfile.mkstemp(prefix=".odds-audit-", suffix=".json.tmp", dir=d)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            json.dump(obj, fh, indent=2, default=str)
+        os.replace(tmp, path)
+    except BaseException:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+        raise
 
 
 def main(argv=None):
@@ -71,14 +114,19 @@ def main(argv=None):
 
     a = ap.parse_args(argv)
     if a.cmd == "prereg":
+        try:
+            label_map = _kv(a.label_map, float, "--label-map")
+            lead_by_type = _kv(a.lead_by_type, int, "--lead-by-type")
+        except ValueError as e:
+            ap.error(str(e))
         plan = make_prereg(a.bins, a.min_lead_minutes,
-                           a.sources.split(",") if a.sources else None, a.min_volume,
+                           _list(a.sources), a.min_volume,
                            a.start_from, a.start_to, list(a.compare) if a.compare else None, a.note,
-                           label_map=_kv(a.label_map), min_n=a.min_n,
-                           lead_minutes_by_type=_kv(a.lead_by_type, int),
+                           label_map=label_map, min_n=a.min_n,
+                           lead_minutes_by_type=lead_by_type,
                            reference_price=a.reference_price, resolver=a.resolver,
                            author=a.author,
-                           sealed_by=a.sealed_by.split(",") if a.sealed_by else None,
+                           sealed_by=_list(a.sealed_by),
                            mode=a.mode, require_time_evidence=a.require_time_evidence,
                            registry_required=a.registry_required,
                            paired_max_gap_minutes=a.paired_max_gap)
@@ -104,10 +152,10 @@ def main(argv=None):
         rep["load_warnings"] = warns
         sys.stdout.write(render(rep, sha))
         if warns:
-            print(f"load warnings: {warns}")
+            # stderr, so a report redirected to a file stays clean
+            print(f"load warnings: {warns}", file=sys.stderr)
         if a.json:
-            with open(a.json, "w") as fh:
-                json.dump(rep, fh, indent=2, default=str)
+            _write_json_atomic(a.json, rep)
         return 0
     if a.cmd == "convert":
         probs = [to_prob(o, a.style) for o in a.odds]
@@ -118,8 +166,11 @@ def main(argv=None):
         return 0
     if a.cmd == "power":
         from .power import power_table, render_power
-        sys.stdout.write(render_power(power_table(
-            tuple(int(x) for x in a.sizes.split(",")), a.reps, a.slope)))
+        try:
+            sizes = _sizes(a.sizes)
+        except ValueError as e:
+            ap.error(str(e))
+        sys.stdout.write(render_power(power_table(sizes, a.reps, a.slope)))
         return 0
 
 
