@@ -1,0 +1,33 @@
+# Static auditors: ruff (lint), bandit (security), pip-audit (known-vulnerable deps).
+# Blocking gates are deliberately narrow: syntax errors/undefined names (ruff),
+# medium+ severity security issues (bandit), and any known vulnerability (pip-audit).
+# The full ruff report is informational only.
+name: lint-audit
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lint-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install pinned auditors
+        run: python -m pip install --disable-pip-version-check "ruff==0.17.7" "bandit==1.9.4" "pip-audit==2.10.1"
+      - name: ruff gate (syntax errors, undefined names)
+        run: ruff check --select E9,F63,F7,F82 --output-format github odds_audit tests
+      - name: ruff full report (informational)
+        run: ruff check --select E,F,W,B,UP,SIM --ignore E501 --output-format concise --exit-zero odds_audit tests
+      - name: bandit (fail on medium or higher)
+        run: bandit -r odds_audit --severity-level medium
+      - name: pip-audit (project dependencies)
+        run: pip-audit .
