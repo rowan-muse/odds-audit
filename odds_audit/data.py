@@ -30,7 +30,7 @@ it is leakage. An AI forecaster is just another source, e.g. source="model:<name
 import csv
 from dataclasses import dataclass
 import math
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 
 REQUIRED = ["event_id", "source", "forecast_prob", "forecast_time", "event_start", "outcome"]
 
@@ -89,7 +89,7 @@ def _float(raw, line, what):
 
 def parse_prob(raw, line, what="forecast_prob"):
     p = _float(raw, line, what)
-    if p != p:
+    if math.isnan(p):
         raise ValueError(f"line {line}: {what} is NaN")
     if 1.0 < p <= 100.0:
         raise ValueError(f"line {line}: {what} {raw!r} looks like a percentage; write it as a "
