@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+Static auditors added (no third-party apps, no accounts):
+- New `lint-audit` workflow: ruff (gate on syntax errors and undefined names; full report
+  informational), bandit (fails on medium or higher), pip-audit (known-vulnerable deps).
+- CodeQL code scanning default setup turned on (security-extended suite).
+- Two trivial fixes from the first ruff run: dropped an unused `timedelta` import in
+  `data.py`; the NaN check in `parse_prob` now uses `math.isnan` (same behaviour, new
+  tests in `tests/test_static_bots.py`). Bandit's three low findings (seeded
+  `random.Random` for synthetic data and bootstrap) are not security issues.
+
 ## v0.1.4 (2026-12-12)
 
 Fixes chosen after outside code audit round 4: Claude Opus 5.5 on `report.py`, GPT-5.4
